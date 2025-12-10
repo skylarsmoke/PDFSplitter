@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PDF Split & Rename</title>
+
+  <!-- San Francisco font -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/inter-ui/4.0.2/inter.min.css"/>
+
+  <!-- pdf-lib -->
+  <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+
+  <!-- PDF.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.14.305/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.14.305/pdf.worker.min.js"></script>
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.14.305/pdf.worker.min.js";
+  </script>
+
+  <!-- FileSaver -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+
+  <style>
+    /* RESET + SMOOTH RENDERING */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #ece9ff 0%, #d2f3ff 50%, #ffe8f0 100%);
+      min-height: 100vh;
+      padding: 60px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* HERO */
+    h1 {
+      font-size: 50px;
+      font-weight: 700;
+      text-align: center;
+      background: linear-gradient(90deg, #000, #444);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 14px;
+    }
+
+    p.subtitle {
+      font-size: 22px;
+      text-align: center;
+      max-width: 600px;
+      opacity: 0.7;
+      margin-bottom: 40px;
+    }
+
+    /* FLOATING GLASS CARD */
+    .card {
+      width: 100%;
+      max-width: 560px;
+      padding: 32px;
+      border-radius: 22px;
+      backdrop-filter: blur(20px);
+      background: rgba(255, 255, 255, 0.55);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      animation: fadeUp 0.6s ease forwards;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(15px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    label {
+      font-size: 15px;
+      font-weight: 500;
+      display: block;
+      margin-bottom: 6px;
+      margin-top: 18px;
+    }
+
+    input {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1px solid #ddd;
+      background: rgba(255, 255, 255, 0.8);
+      font-size: 15px;
+      transition: 0.2s ease;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: #7aa8ff;
+      background: white;
+      box-shadow: 0 0 0 4px rgba(120, 163, 255, 0.25);
+    }
+
+    /* BUTTON */
+    button {
+      width: 100%;
+      padding: 15px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #5d8bff, #5372ff);
+      border: none;
+      color: white;
+      font-size: 17px;
+      margin-top: 26px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.25s ease;
+      box-shadow: 0 10px 25px rgba(60, 90, 255, 0.3);
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 15px 35px rgba(60, 90, 255, 0.4);
+    }
+
+    button:active {
+      transform: translateY(1px);
+      box-shadow: none;
+    }
+
+    /* LOG AREA */
+    #log {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.5);
+      font-size: 14px;
+      opacity: 0.75;
+      max-height: 240px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+
+<body>
+
+  <h1>PDF Split & Rename</h1>
+  <p class="subtitle">A beautifully simple tool that extracts names and creates individually titled PDFs.</p>
+
+  <div class="card">
+    <label>Choose PDF:</label>
+    <input type="file" id="pdfInput" accept="application/pdf" />
+
+    <label>Company Name:</label>
+    <input type="text" id="companyInput" placeholder="Example: Onesimus Capital LLC" />
+
+    <label>Confirmation Date:</label>
+    <input type="text" id="dateInput" placeholder="Example: December 1, 2025" />
+
+    <button id="processBtn">Split PDF Pages</button>
+
+    <div id="log"></div>
+  </div>
+
+  <script>
+    const logEl = document.getElementById('log');
+    function log(msg) {
+      logEl.textContent += msg + "\n";
+      console.log(msg);
+    }
+
+    function extractName(fullText) {
+      const match = fullText.match(/Dear\s+(.+?),/i);
+      return match ? match[1].trim() : "Unknown";
+    }
+
+    function downloadPdf(filename, pdfBytes) {
+      const blob = new Blob([pdfBytes], { type: "application/pdf" });
+      saveAs(blob, filename);
+    }
+
+    document.getElementById("processBtn").addEventListener("click", async () => {
+      logEl.textContent = "";
+
+      const fileInput = document.getElementById("pdfInput");
+      const companyName = document.getElementById("companyInput").value.trim();
+      const confirmationDate = document.getElementById("dateInput").value.trim();
+
+      if (!fileInput.files[0]) return alert("Please select a PDF.");
+      if (!companyName) return alert("Please enter a company name.");
+      if (!confirmationDate) return alert("Please enter a confirmation date.");
+
+      const file = fileInput.files[0];
+      const buffer = await file.arrayBuffer();
+
+      try {
+        log("Loading PDF…");
+        const mainPdf = await PDFLib.PDFDocument.load(buffer);
+
+        const loadingTask = pdfjsLib.getDocument({ data: buffer });
+        const pdfJs = await loadingTask.promise;
+
+        const pageCount = mainPdf.getPageCount();
+        log(`Pages detected: ${pageCount}`);
+
+        for (let i = 0; i < pageCount; i++) {
+          log(`\nProcessing page ${i + 1}…`);
+
+          const page = await pdfJs.getPage(i + 1);
+          const textContent = await page.getTextContent();
+          const fullText = textContent.items.map(t => t.str).join(" ");
+
+          const name = extractName(fullText);
+          log(`Extracted Name: ${name}`);
+
+          const safeCompany = companyName.replace(/[\\\/:*?"<>|]/g, "_");
+          const safeDate = confirmationDate.replace(/[\\\/:*?"<>|]/g, "_");
+          const safeName = name.replace(/[\\\/:*?"<>|]/g, "_");
+
+          const filename = `Confirmation - ${safeCompany} - ${safeDate} - ${safeName}.pdf`;
+
+          const newPdf = await PDFLib.PDFDocument.create();
+          const [copiedPage] = await newPdf.copyPages(mainPdf, [i]);
+          newPdf.addPage(copiedPage);
+
+          const pdfBytes = await newPdf.save();
+
+          await new Promise(res => setTimeout(res, 150));
+          downloadPdf(filename, pdfBytes);
+
+          log(`→ Downloaded: ${filename}`);
+        }
+
+        log("\nAll pages processed!");
+      } catch (err) {
+        log("Error: " + err.message);
+      }
+    });
+  </script>
+
+</body>
+</html>
